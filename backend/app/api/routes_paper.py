@@ -2,6 +2,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.database.models import get_connection
 from app.services.paper_broker import execute_paper_order
+from app.services.governance import evaluate_shadow_portfolio
+from app.data.ingestor import fetch_market_data
 
 router = APIRouter(prefix="/api/paper", tags=["Paper Broker"])
 
@@ -35,15 +37,9 @@ def get_portfolio():
         )
         orders = [
             {
-                "id": r[0],
-                "ticker": r[1],
-                "action": r[2],
-                "quantity": r[3],
-                "executed_price": r[4],
-                "stop_loss": r[5],
-                "take_profit": r[6],
-                "fee": r[7],
-                "status": r[8]
+                "id": r[0], "ticker": r[1], "action": r[2], "quantity": r[3],
+                "executed_price": r[4], "stop_loss": r[5], "take_profit": r[6],
+                "fee": r[7], "status": r[8]
             }
             for r in c.fetchall()
         ]
@@ -61,16 +57,18 @@ def get_open_positions():
     conn = get_connection()
     c = conn.cursor()
     try:
-        c.execute("SELECT ticker, action, quantity, executed_price FROM orders WHERE status = 'FILLED'")
+        c.execute("SELECT ticker, action, quantity, executed_price, stop_loss, take_profit FROM orders WHERE status = 'FILLED'")
         fills = c.fetchall()
         positions = {}
 
-        for ticker, action, qty, price in fills:
+        for ticker, action, qty, price, sl, tp in fills:
             if ticker not in positions:
-                positions[ticker] = {"quantity": 0, "total_cost": 0.0}
+                positions[ticker] = {"quantity": 0, "total_cost": 0.0, "stop_loss": sl, "take_profit": tp}
             if action == "BUY":
                 positions[ticker]["quantity"] += qty
                 positions[ticker]["total_cost"] += (qty * price)
+                positions[ticker]["stop_loss"] = sl
+                positions[ticker]["take_profit"] = tp
             elif action == "SELL" and positions[ticker]["quantity"] > 0:
                 avg_cost = positions[ticker]["total_cost"] / positions[ticker]["quantity"]
                 positions[ticker]["quantity"] -= qty
@@ -85,9 +83,34 @@ def get_open_positions():
                     "ticker": sym,
                     "quantity": pos["quantity"],
                     "avg_price": avg_entry,
+                    "stop_loss": pos["stop_loss"],
+                    "take_profit": pos["take_profit"],
                     "currency_symbol": "₹" if is_inr else "$"
                 })
 
         return {"positions": active_positions}
     finally:
         conn.close()
+
+@router.get("/governance/{ticker}")
+def get_governance_telemetry(ticker: str):
+    ticker = ticker.upper().strip()
+    mkt = fetch_market_data(ticker)
+    shadow = evaluate_shadow_portfolio(ticker, float(mkt.get("current_price", 100.0)))
+
+    conn = get_connection()
+    c = conn.cursor()
+    c.execute("SELECT id, ticker, proposed_action, final_action, confidence, override_reason, prev_hash, record_hash FROM audit_ledger ORDER BY id DESC LIMIT 5")
+    audits = [
+        {
+            "id": r[0], "ticker": r[1], "proposed": r[2], "final": r[3],
+            "confidence": r[4], "reason": r[5], "prev_hash": r[6][:12] + "...", "record_hash": r[7][:20] + "..."
+        }
+        for r in c.fetchall()
+    ]
+    conn.close()
+
+    return {
+        "shadow_portfolio": shadow,
+        "audit_chain": audits
+    }

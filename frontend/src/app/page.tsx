@@ -3,14 +3,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Activity, Globe2, ShieldAlert, CheckCircle2,
-  ArrowUpRight, ArrowDownRight, RefreshCcw, BookOpen, BarChart3, Wallet, Clock, Search, TrendingUp, Radio
+  ArrowUpRight, ArrowDownRight, RefreshCcw, BookOpen, BarChart3, Wallet, Clock, Search, TrendingUp, Radio, ShieldCheck, GitCompare, Cpu
 } from "lucide-react";
 
 export default function TradingDesk() {
   const [mounted, setMounted] = useState(false);
   const [selectedAction, setSelectedAction] = useState<"BUY" | "SELL">("BUY");
   const [activeMarket, setActiveMarket] = useState<"INDIA" | "US">("INDIA");
-  const [ticker, setTicker] = useState("NVDA");
+  const [ticker, setTicker] = useState("GOOGL");
   const [customTicker, setCustomTicker] = useState("");
   const [simResult, setSimResult] = useState<any>(null);
   const [simError, setSimError] = useState<string | null>(null);
@@ -30,26 +30,30 @@ export default function TradingDesk() {
   });
 
   const [positions, setPositions] = useState<any[]>([]);
+  const [governanceData, setGovernanceData] = useState<any>({
+    shadow_portfolio: { total_inr_saved: 0, total_usd_saved: 0, records: [] },
+    audit_chain: []
+  });
 
   const [marketData, setMarketData] = useState<any>({
-    ticker: "NVDA",
+    ticker: "GOOGL",
     currency_symbol: "$",
-    current_price: 168.79,
-    change_pct: -2.30,
-    rsi: 67.7,
-    sma_20: 168.48,
-    sma_50: 168.35,
-    pe_ratio: 0,
+    current_price: 302.72,
+    change_pct: 1.40,
+    rsi: 61.0,
+    sma_20: 299.31,
+    sma_50: 299.38,
+    pe_ratio: 24.2,
     candles: [
-      { time: "10:00", close: 165.0, sma_20: 164.0, sma_50: 163.0 },
-      { time: "11:30", close: 166.5, sma_20: 165.5, sma_50: 164.5 },
-      { time: "13:00", close: 169.5, sma_20: 167.5, sma_50: 166.5 },
-      { time: "14:30", close: 168.79, sma_20: 168.48, sma_50: 168.35 }
+      { time: "10:00", close: 298.5, sma_20: 298.0, sma_50: 298.2, bb_upper: 301.5, bb_lower: 294.5 },
+      { time: "11:30", close: 299.8, sma_20: 298.6, sma_50: 298.8, bb_upper: 302.2, bb_lower: 295.0 },
+      { time: "13:00", close: 301.1, sma_20: 299.0, sma_50: 299.1, bb_upper: 303.0, bb_lower: 295.2 },
+      { time: "14:30", close: 302.72, sma_20: 299.31, sma_50: 299.38, bb_upper: 303.8, bb_lower: 295.4 }
     ],
     attribution: {
       category: "MACRO_DOMINATED",
-      drivers: ["Intraday sector capital rebalancing and order book depth actively tracking NVDA."],
-      headline: "Order book accumulation and dynamic liquidity positioning confirmed on NVDA."
+      drivers: ["Intraday sector capital rebalancing and order book depth actively tracking GOOGL."],
+      headline: "Order book accumulation and dynamic liquidity positioning confirmed on GOOGL."
     }
   });
 
@@ -82,19 +86,23 @@ export default function TradingDesk() {
     }
   };
 
-  const loadPortfolio = async () => {
+  const loadPortfolioAndGovernance = async (sym: string) => {
     try {
-      const [portRes, posRes] = await Promise.all([
+      const [portRes, posRes, govRes] = await Promise.all([
         fetch(`${API_BASE}/api/paper/portfolio`),
-        fetch(`${API_BASE}/api/paper/positions`)
+        fetch(`${API_BASE}/api/paper/positions`),
+        fetch(`${API_BASE}/api/paper/governance/${sym}`)
       ]);
       if (portRes.ok) setPortfolio(await portRes.json());
       if (posRes.ok) {
         const posData = await posRes.json();
         setPositions(posData.positions || []);
       }
+      if (govRes.ok) {
+        setGovernanceData(await govRes.json());
+      }
     } catch (err) {
-      console.warn("Portfolio fetch warning:", err);
+      console.warn("Portfolio/Governance fetch warning:", err);
     }
   };
 
@@ -102,7 +110,7 @@ export default function TradingDesk() {
     if (!mounted) return;
 
     loadMarket(ticker);
-    loadPortfolio();
+    loadPortfolioAndGovernance(ticker);
 
     const wsUrl = `${API_BASE.replace(/^http/, "ws")}/api/market/ws/${ticker}`;
 
@@ -120,7 +128,7 @@ export default function TradingDesk() {
             setBracketAlert(
               `⚡ ${alertItem.reason.replace(/_/g, " ")}: Auto-sold ${alertItem.quantity} share(s) of ${alertItem.ticker} at ${tick.currency_symbol}${alertItem.trigger_price.toFixed(2)}`
             );
-            loadPortfolio();
+            loadPortfolioAndGovernance(ticker);
           }
 
           setMarketData((prev: any) => {
@@ -149,7 +157,6 @@ export default function TradingDesk() {
       ws.onclose = () => setWsConnected(false);
       wsRef.current = ws;
     } catch (err) {
-      console.warn("WebSocket initialization warning:", err);
       setWsConnected(false);
     }
 
@@ -197,6 +204,7 @@ export default function TradingDesk() {
         if (data.final_action === "BUY" || data.final_action === "SELL") {
           setSelectedAction(data.final_action);
         }
+        await loadPortfolioAndGovernance(ticker);
       } else {
         const errJson = await res.json().catch(() => ({}));
         setSimError(`Consensus returned ${res.status}: ${errJson.detail || "Route unavailable"}`);
@@ -225,7 +233,7 @@ export default function TradingDesk() {
       if (res.ok) {
         const fill = await res.json();
         alert(`Executed paper ${action} order for ${orderQuantity} share(s) of ${ticker} at ${fill.executed_price}. Armed Stop-Loss: ${fill.stop_loss}, Take-Profit: ${fill.take_profit}.`);
-        await loadPortfolio();
+        await loadPortfolioAndGovernance(ticker);
       } else {
         const err = await res.json().catch(() => ({ detail: "Order rejected." }));
         alert(err.detail || "Order failed.");
@@ -237,48 +245,154 @@ export default function TradingDesk() {
     }
   };
 
-  const renderChart = () => {
+  // CHART 1: Bollinger Envelope + 20-SMA + Active Stop-Loss/Take-Profit Bracket Overlay
+  const renderBollingerBracketChart = () => {
     const candles = marketData?.candles || [];
     if (candles.length === 0) return null;
 
-    const closes = candles.map((c: any) => Number(c.close) || 0);
-    const min = Math.min(...closes);
-    const max = Math.max(...closes);
+    const activePos = positions.find((p) => p.ticker === ticker);
+    const activeSL = activePos?.stop_loss || simResult?.volatility_profile?.stop_loss_price || Number(marketData.current_price) * 0.975;
+    const activeTP = activePos?.take_profit || simResult?.volatility_profile?.take_profit_price || Number(marketData.current_price) * 1.0375;
+
+    const allValues = [
+      ...candles.map((c: any) => Number(c.close) || 0),
+      ...candles.map((c: any) => Number(c.bb_upper || c.close) || 0),
+      ...candles.map((c: any) => Number(c.bb_lower || c.close) || 0),
+      activeSL,
+      activeTP
+    ];
+
+    const min = Math.min(...allValues);
+    const max = Math.max(...allValues);
     const range = max - min || 1;
     const width = 600;
-    const height = 140;
+    const height = 165;
 
-    const points = candles.map((c: any, i: number) => {
-      const x = (i / Math.max(candles.length - 1, 1)) * width;
-      const y = height - (((Number(c.close) || 0) - min) / range) * (height - 20) - 10;
-      return `${x},${y}`;
-    }).join(" ");
+    const getY = (val: number) => height - ((val - min) / range) * (height - 26) - 13;
+
+    const pricePoints = candles.map((c: any, i: number) => `${(i / Math.max(candles.length - 1, 1)) * width},${getY(Number(c.close))}`).join(" ");
+    const smaPoints = candles.map((c: any, i: number) => `${(i / Math.max(candles.length - 1, 1)) * width},${getY(Number(c.sma_20 || c.close))}`).join(" ");
+    const upperPoints = candles.map((c: any, i: number) => `${(i / Math.max(candles.length - 1, 1)) * width},${getY(Number(c.bb_upper || c.close * 1.01))}`).join(" ");
+    const lowerPoints = candles.map((c: any, i: number) => `${(i / Math.max(candles.length - 1, 1)) * width},${getY(Number(c.bb_lower || c.close * 0.99))}`).join(" ");
+
+    const slY = getY(activeSL);
+    const tpY = getY(activeTP);
+    const sym = marketData.currency_symbol || "₹";
 
     return (
       <div className="w-full bg-slate-900 rounded-2xl p-5 text-white shadow-sm flex flex-col justify-between">
-        <div className="flex justify-between items-center mb-2">
+        <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
           <div className="flex items-center space-x-2">
-            <span className="text-xs font-semibold text-slate-400">Intraday Tape Trend ({ticker})</span>
+            <span className="text-xs font-semibold text-slate-300">Bollinger Envelope + Bracket Overlay ({ticker})</span>
             {wsConnected && (
               <span className="flex items-center space-x-1 text-[10px] text-emerald-400 font-extrabold uppercase bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-800">
                 <Radio className="w-2.5 h-2.5 animate-pulse" />
-                <span>1s WS Live</span>
+                <span>1S WS LIVE</span>
               </span>
             )}
           </div>
-          <span className="text-xs font-bold text-emerald-400">
-            {marketData.currency_symbol || "₹"}{Number(marketData.current_price).toFixed(2)}
-          </span>
+          <div className="flex items-center space-x-3 text-[10px] font-bold">
+            <span className="text-emerald-400">● Spot: {sym}{Number(marketData.current_price).toFixed(2)}</span>
+            <span className="text-amber-400">-- 20-SMA</span>
+            <span className="text-sky-400">··· Bollinger ±2σ</span>
+          </div>
         </div>
-        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-28 overflow-visible">
-          <polyline
-            fill="none"
-            stroke="#10b981"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            points={points}
-          />
+
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36 overflow-visible">
+          {/* Take-Profit Line */}
+          <line x1="0" y1={tpY} x2={width} y2={tpY} stroke="#10b981" strokeWidth="1" strokeDasharray="4 4" opacity="0.75" />
+          <text x={width - 4} y={tpY - 4} fill="#34d399" fontSize="9" fontWeight="bold" textAnchor="end">
+            TP: {sym}{activeTP.toFixed(2)}
+          </text>
+
+          {/* Stop-Loss Line */}
+          <line x1="0" y1={slY} x2={width} y2={slY} stroke="#f43f5e" strokeWidth="1" strokeDasharray="4 4" opacity="0.75" />
+          <text x={width - 4} y={slY + 10} fill="#fb7185" fontSize="9" fontWeight="bold" textAnchor="end">
+            SL: {sym}{activeSL.toFixed(2)}
+          </text>
+
+          {/* Bollinger Upper & Lower Bands */}
+          <polyline fill="none" stroke="#38bdf8" strokeWidth="1.2" strokeDasharray="2 3" opacity="0.65" points={upperPoints} />
+          <polyline fill="none" stroke="#38bdf8" strokeWidth="1.2" strokeDasharray="2 3" opacity="0.65" points={lowerPoints} />
+
+          {/* 20-SMA Baseline */}
+          <polyline fill="none" stroke="#fbbf24" strokeWidth="1.5" strokeDasharray="5 3" opacity="0.85" points={smaPoints} />
+
+          {/* Spot Price Curve */}
+          <polyline fill="none" stroke="#10b981" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" points={pricePoints} />
+        </svg>
+      </div>
+    );
+  };
+
+  // CHART 2: 5-Axis Agent Consensus Radar (Spider) Chart
+  const renderConsensusRadarChart = (metrics: any[]) => {
+    if (!metrics || metrics.length < 3) return null;
+    const size = 240;
+    const cx = size / 2;
+    const cy = size / 2;
+    const radius = 78;
+    const count = metrics.length;
+
+    const getCoords = (index: number, valuePct: number) => {
+      const angle = (Math.PI * 2 * index) / count - Math.PI / 2;
+      const r = (valuePct / 100) * radius;
+      return {
+        x: cx + r * Math.cos(angle),
+        y: cy + r * Math.sin(angle)
+      };
+    };
+
+    const gridLevels = [25, 50, 75, 100];
+    const dataPolygon = metrics
+      .map((m, i) => {
+        const pt = getCoords(i, m.score);
+        return `${pt.x},${pt.y}`;
+      })
+      .join(" ");
+
+    return (
+      <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 flex flex-col items-center justify-center">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+          Multi-Agent Consensus Radar (0–100)
+        </span>
+        <svg viewBox={`0 0 ${size} ${size}`} className="w-56 h-56 overflow-visible">
+          {gridLevels.map((lvl) => {
+            const poly = metrics
+              .map((_, i) => {
+                const pt = getCoords(i, lvl);
+                return `${pt.x},${pt.y}`;
+              })
+              .join(" ");
+            return <polygon key={lvl} points={poly} fill="none" stroke="#cbd5e1" strokeWidth="1" />;
+          })}
+
+          {metrics.map((m, i) => {
+            const outer = getCoords(i, 100);
+            const labelPt = getCoords(i, 122);
+            return (
+              <g key={m.axis}>
+                <line x1={cx} y1={cy} x2={outer.x} y2={outer.y} stroke="#cbd5e1" strokeWidth="1" />
+                <text
+                  x={labelPt.x}
+                  y={labelPt.y}
+                  fill="#334155"
+                  fontSize="9"
+                  fontWeight="bold"
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                >
+                  {m.axis} ({m.score})
+                </text>
+              </g>
+            );
+          })}
+
+          <polygon points={dataPolygon} fill="rgba(37, 99, 235, 0.22)" stroke="#2563eb" strokeWidth="2" />
+          {metrics.map((m, i) => {
+            const pt = getCoords(i, m.score);
+            return <circle key={i} cx={pt.x} cy={pt.y} r="3.5" fill="#1d4ed8" />;
+          })}
         </svg>
       </div>
     );
@@ -304,7 +418,7 @@ export default function TradingDesk() {
             </div>
             <div>
               <h1 className="font-bold text-slate-900 text-base leading-tight">Autonomous Trading Desk</h1>
-              <p className="text-xs text-slate-500 font-medium">Neuro-Symbolic Consensus · Dual Execution Desk</p>
+              <p className="text-xs text-slate-500 font-medium">Neuro-Symbolic Consensus · Cryptographic Governance Desk</p>
             </div>
           </div>
 
@@ -388,7 +502,6 @@ export default function TradingDesk() {
           </button>
         </div>
 
-        {/* Simulation Error Banner */}
         {simError && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold p-4 rounded-2xl flex items-center justify-between">
             <div className="flex items-center space-x-2">
@@ -401,7 +514,6 @@ export default function TradingDesk() {
           </div>
         )}
 
-        {/* Automated Bracket Trigger Alert Banner */}
         {bracketAlert && (
           <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold p-4 rounded-2xl flex items-center justify-between shadow-xs">
             <span>{bracketAlert}</span>
@@ -462,16 +574,16 @@ export default function TradingDesk() {
           </div>
         </div>
 
-        {/* Chart + Attribution Row */}
+        {/* Chart 1 (Bollinger + Bracket Overlay) + Attribution Row */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {renderChart()}
+          {renderBollingerBracketChart()}
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3 flex flex-col justify-between">
             <div>
               <div className="flex items-center space-x-2 mb-2">
                 <Globe2 className="w-4 h-4 text-blue-600" />
                 <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Macro & Catalyst Attribution: {marketData.ticker}
+                  Cross-Market Macro & Catalyst Attribution: {marketData.ticker}
                 </h2>
                 <span className="bg-blue-100 text-blue-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">
                   {marketData.attribution?.category || "DOMESTIC_MACRO"}
@@ -479,7 +591,7 @@ export default function TradingDesk() {
               </div>
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs text-slate-700 mb-2">
                 <span className="font-bold text-slate-500 uppercase text-[10px] block mb-1">Market Contagion Drivers</span>
-                {marketData.attribution?.drivers?.[0] || "Asset movement driven by volume buildup."}
+                {simResult?.contagion?.summary || marketData.attribution?.drivers?.[0] || "Asset movement driven by volume buildup."}
               </div>
             </div>
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs text-slate-800 italic">
@@ -497,7 +609,7 @@ export default function TradingDesk() {
                 <TrendingUp className="w-5 h-5 text-emerald-600" />
                 <h3 className="font-bold text-sm text-slate-900">Active Holdings & Real-Time Unrealized PnL</h3>
               </div>
-              <span className="text-xs text-slate-400 font-medium">Armed with automated ±2.5% SL / +3.75% TP brackets</span>
+              <span className="text-xs text-slate-400 font-medium">Armed with automated SL / TP bracket execution</span>
             </div>
 
             <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -545,26 +657,35 @@ export default function TradingDesk() {
           </div>
         )}
 
-        {/* Consensus & Deterministic Risk Execution */}
+        {/* Consensus, Radar Chart & Multi-Agent Debate */}
         {simResult && (
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
               <div>
                 <h3 className="font-bold text-base text-slate-900">Consensus & Deterministic Risk Audit ({simResult.ticker})</h3>
-                <p className="text-xs text-slate-400">Audited against 5.0% allocation cap and 70.0% confidence floor</p>
+                <p className="text-xs text-slate-400">
+                  SHA-256 Audit Proof: <span className="font-mono text-slate-600">{simResult.crypto_audit?.record_hash?.slice(0, 24)}...</span>
+                </p>
               </div>
 
-              {simResult.override_triggered ? (
-                <div className="flex items-center space-x-2 bg-rose-50 text-rose-700 border border-rose-200 px-3.5 py-1.5 rounded-xl text-xs font-bold">
-                  <ShieldAlert className="w-4 h-4" />
-                  <span>Circuit Breaker Enforced</span>
-                </div>
-              ) : (
-                <div className="flex items-center space-x-2 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-1.5 rounded-xl text-xs font-bold">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Safety Bounds Verified</span>
-                </div>
-              )}
+              <div className="flex items-center space-x-2">
+                <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center space-x-1.5">
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>{simResult.volatility_profile?.regime?.replace(/_/g, " ")}</span>
+                </span>
+
+                {simResult.override_triggered ? (
+                  <div className="flex items-center space-x-2 bg-rose-50 text-rose-700 border border-rose-200 px-3.5 py-1.5 rounded-xl text-xs font-bold">
+                    <ShieldAlert className="w-4 h-4" />
+                    <span>Circuit Breaker Enforced</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center space-x-2 bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-1.5 rounded-xl text-xs font-bold">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Safety Bounds Verified</span>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -592,16 +713,72 @@ export default function TradingDesk() {
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 text-center">
-                <span className="text-xs font-medium text-slate-400">Stop-Loss Buffer</span>
-                <div className="mt-1 font-black text-2xl text-slate-800">±2.5% Dynamic</div>
+                <span className="text-xs font-medium text-slate-400">Adaptive Stop Buffer</span>
+                <div className="mt-1 font-black text-2xl text-slate-800">
+                  ±{simResult.volatility_profile?.dynamic_sl_pct || 2.5}% ATR
+                </div>
               </div>
             </div>
 
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Adversarial Debate Synthesis</p>
-              <p className="text-xs text-slate-800 font-medium leading-relaxed">{simResult.rationale}</p>
+            {/* Chart 2 (Agent Consensus Radar) + Adversarial Debate Cards */}
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+              <div className="lg:col-span-1">
+                {renderConsensusRadarChart(simResult.radar_metrics)}
+              </div>
+
+              <div className="lg:col-span-3 space-y-4">
+                <div className="bg-slate-900 text-white p-4 rounded-xl border border-slate-800">
+                  <p className="text-[10px] font-extrabold text-blue-400 uppercase tracking-wider mb-1">
+                    Chief Portfolio Manager — Final Consensus Synthesis
+                  </p>
+                  <p className="text-xs text-slate-100 font-medium leading-relaxed">{simResult.rationale}</p>
+                </div>
+
+                {simResult.debate_transcript && Array.isArray(simResult.debate_transcript) && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {simResult.debate_transcript.map((turn: any, idx: number) => (
+                      <div key={idx} className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 flex flex-col justify-between space-y-2.5">
+                        <div>
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span className="text-xs font-bold text-slate-900">{turn.agent}</span>
+                            <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full uppercase ${
+                              turn.stance === "BULLISH" || turn.stance === "ACCUMULATE" || turn.stance === "APPROVED"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : turn.stance === "BEARISH" || turn.stance === "DISTRIBUTE" || turn.stance === "CIRCUIT_BREAKER"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-amber-100 text-amber-800"
+                            }`}>
+                              {turn.stance}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-medium mb-2">{turn.role}</p>
+
+                          <div className="bg-white p-2 rounded-lg border border-slate-200/70 mb-2">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-blue-700 block mb-0.5">
+                              Technical Aspect
+                            </span>
+                            <p className="text-[10px] text-slate-700 font-mono leading-relaxed">
+                              {turn.technical_view}
+                            </p>
+                          </div>
+
+                          <div className="bg-white p-2 rounded-lg border border-slate-200/70">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 block mb-0.5">
+                              Descriptive Takeaway
+                            </span>
+                            <p className="text-[11px] text-slate-700 leading-relaxed">
+                              {turn.descriptive_view}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
+            {/* Quant vs Beginner Tabs */}
             <div className="border border-slate-200 rounded-xl overflow-hidden">
               <div className="flex items-center border-b border-slate-200 bg-slate-50">
                 <button
@@ -622,7 +799,7 @@ export default function TradingDesk() {
                   }`}
                 >
                   <BookOpen className="w-4 h-4" />
-                  <span>Beginner Investor Briefing (ELI5 Guidance)</span>
+                  <span>Beginner Investor Briefing (Adaptive ELI5 Guidance)</span>
                 </button>
               </div>
 
@@ -673,7 +850,7 @@ export default function TradingDesk() {
                   Deploy Paper Order ({ticker})
                 </p>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Simulates execution slippage (0.05% - 0.15%) and arms automated ±2.5% Stop-Loss / +3.75% Take-Profit brackets.
+                  Simulates execution slippage (0.05% - 0.15%) and arms automated ±{simResult.volatility_profile?.dynamic_sl_pct || 2.5}% Stop-Loss brackets.
                 </p>
               </div>
 
@@ -726,6 +903,84 @@ export default function TradingDesk() {
             </div>
           </div>
         )}
+
+        {/* Counterfactual Shadow Portfolio & Cryptographic Governance Ledger */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Counterfactual Shadow Regret Engine */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <GitCompare className="w-5 h-5 text-indigo-600" />
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">Counterfactual Shadow Regret Ledger</h3>
+                  <p className="text-[11px] text-slate-400">Measures Avoided Drawdown (Alpha Saved) from Gatekeeper vetoes</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Avoided Loss Saved</span>
+                <span className="text-xs font-black text-emerald-600">
+                  ₹{Number(governanceData.shadow_portfolio?.total_inr_saved || 0).toFixed(2)} / ${Number(governanceData.shadow_portfolio?.total_usd_saved || 0).toFixed(2)}
+                </span>
+              </div>
+            </div>
+
+            {governanceData.shadow_portfolio?.records?.length > 0 ? (
+              <div className="space-y-2">
+                {governanceData.shadow_portfolio.records.slice(0, 4).map((s: any) => (
+                  <div key={s.id} className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-bold text-slate-800">{s.ticker}</span>
+                      <span className="text-slate-400 ml-2 text-[11px]">{s.reason}</span>
+                    </div>
+                    <span className={`font-bold px-2 py-0.5 rounded text-[11px] ${
+                      s.alpha_saved >= 0 ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                    }`}>
+                      {s.alpha_saved >= 0 ? `Saved ${s.currency_symbol}${s.alpha_saved.toFixed(2)}` : `Missed ${s.currency_symbol}${Math.abs(s.alpha_saved).toFixed(2)}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs text-slate-500 text-center">
+                No blocked trades yet. When the Risk Gatekeeper vetoes an overbought or high-risk trade, its counterfactual outcome tracks here automatically.
+              </div>
+            )}
+          </div>
+
+          {/* Cryptographic SHA-256 Audit Chain */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                <div>
+                  <h3 className="font-bold text-sm text-slate-900">SHA-256 Neuro-Symbolic Governance Chain</h3>
+                  <p className="text-[11px] text-slate-400">Tamper-evident hash-chained audit trail of every consensus decision</p>
+                </div>
+              </div>
+              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold px-2.5 py-1 rounded-full">
+                IMMUTABLE LEDGER
+              </span>
+            </div>
+
+            {governanceData.audit_chain?.length > 0 ? (
+              <div className="space-y-2">
+                {governanceData.audit_chain.map((a: any) => (
+                  <div key={a.id} className="bg-slate-900 text-slate-200 p-3 rounded-xl text-[11px] font-mono space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-emerald-400 font-bold">#{a.id} {a.ticker} → {a.final} ({a.reason})</span>
+                      <span className="text-slate-400">Prev: {a.prev_hash}</span>
+                    </div>
+                    <div className="text-sky-400 truncate">SHA-256: {a.record_hash}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs text-slate-500 text-center">
+                Run a consensus simulation to append a cryptographically signed governance block to the ledger.
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Paper Portfolio Cash Vaults & Order Book */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-6">

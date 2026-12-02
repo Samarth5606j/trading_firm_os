@@ -10,7 +10,7 @@ def init_db():
     conn = get_connection()
     c = conn.cursor()
     
-    # 1. Isolated currency cash vaults table
+    # 1. Isolated currency cash vaults
     c.execute("""
         CREATE TABLE IF NOT EXISTS portfolio (
             id INTEGER PRIMARY KEY,
@@ -20,7 +20,7 @@ def init_db():
         )
     """)
     
-    # 2. Executed orders ledger table
+    # 2. Executed orders ledger
     c.execute("""
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,7 +36,35 @@ def init_db():
         )
     """)
 
-    # 3. Seed portfolio balances if brand new
+    # 3. Cryptographic Neuro-Symbolic Audit Trail (Hash-Chained Governance)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS audit_ledger (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ticker TEXT,
+            proposed_action TEXT,
+            final_action TEXT,
+            confidence REAL,
+            override_reason TEXT,
+            prev_hash TEXT,
+            record_hash TEXT,
+            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    # 4. Counterfactual Shadow Orders (Tracks Avoided Loss / Regret when Gatekeeper blocks trades)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS shadow_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ticker TEXT,
+            blocked_action TEXT,
+            entry_price REAL,
+            quantity INTEGER,
+            reason TEXT,
+            status TEXT DEFAULT 'ACTIVE',
+            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     c.execute("SELECT COUNT(*) FROM portfolio")
     if c.fetchone()[0] == 0:
         c.execute("""
