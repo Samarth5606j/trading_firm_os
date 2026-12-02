@@ -5,15 +5,16 @@ import {
   Activity, Globe2, ShieldAlert, CheckCircle2,
   ArrowUpRight, ArrowDownRight, RefreshCcw, BookOpen, BarChart3,
   Wallet, Clock, Search, TrendingUp, Radio, ShieldCheck,
-  GitCompare, Cpu, Copy, Check, XCircle, Layers, SlidersHorizontal
+  GitCompare, Cpu, Copy, Check, XCircle, Layers, SlidersHorizontal,
+  FlaskConical, AlertTriangle, Lock
 } from "lucide-react";
 
 export default function TradingDesk() {
   const [mounted, setMounted] = useState(false);
   const [selectedAction, setSelectedAction] = useState<"BUY" | "SELL">("BUY");
   const [activeMarket, setActiveMarket] = useState<"INDIA" | "US">("INDIA");
-  const [workspaceView, setWorkspaceView] = useState<"ALL" | "CHARTS" | "DEBATE" | "GOVERNANCE">("ALL");
-  const [ticker, setTicker] = useState("MSFT");
+  const [workspaceView, setWorkspaceView] = useState<"ALL" | "CHARTS" | "DEBATE" | "SANDBOX" | "GOVERNANCE">("ALL");
+  const [ticker, setTicker] = useState("HDFCBANK.NS");
   const [customTicker, setCustomTicker] = useState("");
   const [simResult, setSimResult] = useState<any>(null);
   const [simError, setSimError] = useState<string | null>(null);
@@ -21,11 +22,27 @@ export default function TradingDesk() {
   const [analysisTab, setAnalysisTab] = useState<"QUANT" | "BEGINNER">("QUANT");
   const [loading, setLoading] = useState(false);
   const [simulating, setSimulating] = useState(false);
-  const [orderQuantity, setOrderQuantity] = useState(1);
+  const [orderQuantity, setOrderQuantity] = useState(10);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [hoveredCandleIdx, setHoveredCandleIdx] = useState<number | null>(null);
   const [copiedHashId, setCopiedHashId] = useState<number | null>(null);
+
+  // L2 Order Book State
+  const [l2Book, setL2Book] = useState<any>(null);
+
+  // Behavioral Tilt Interception Modal State
+  const [tiltModal, setTiltModal] = useState<{ open: boolean; reason: string; secondsLeft: number; thesis: string }>({
+    open: false,
+    reason: "",
+    secondsLeft: 0,
+    thesis: ""
+  });
+
+  // Natural-Language Strategy Backtest Sandbox State
+  const [strategyPrompt, setStrategyPrompt] = useState("Buy when RSI < 45 and price is above 20-SMA, with a 2.5% stop and 4.5% take profit");
+  const [backtestResult, setBacktestResult] = useState<any>(null);
+  const [backtesting, setBacktesting] = useState(false);
 
   const [portfolio, setPortfolio] = useState<any>({
     inr_cash: 100000.00,
@@ -41,24 +58,24 @@ export default function TradingDesk() {
   });
 
   const [marketData, setMarketData] = useState<any>({
-    ticker: "MSFT",
-    currency_symbol: "$",
-    current_price: 475.61,
-    change_pct: -1.41,
-    rsi: 37.4,
-    sma_20: 475.86,
-    sma_50: 476.20,
-    pe_ratio: 35.8,
+    ticker: "HDFCBANK.NS",
+    currency_symbol: "₹",
+    current_price: 860.04,
+    change_pct: 0.14,
+    rsi: 58.7,
+    sma_20: 854.18,
+    sma_50: 854.79,
+    pe_ratio: 17.4,
     candles: [
-      { time: "10:00", close: 478.2, sma_20: 477.5, sma_50: 477.9, bb_upper: 480.1, bb_lower: 474.9 },
-      { time: "11:30", close: 476.9, sma_20: 476.8, sma_50: 477.1, bb_upper: 479.4, bb_lower: 474.2 },
-      { time: "13:00", close: 476.1, sma_20: 476.2, sma_50: 476.6, bb_upper: 478.8, bb_lower: 473.6 },
-      { time: "14:30", close: 475.61, sma_20: 475.86, sma_50: 476.20, bb_upper: 478.4, bb_lower: 473.3 }
+      { time: "10:00", close: 852.0, sma_20: 851.0, sma_50: 852.5, bb_upper: 856.5, bb_lower: 845.5 },
+      { time: "11:30", close: 855.2, sma_20: 852.5, sma_50: 853.2, bb_upper: 858.2, bb_lower: 846.8 },
+      { time: "13:00", close: 858.1, sma_20: 853.4, sma_50: 854.1, bb_upper: 859.8, bb_lower: 847.0 },
+      { time: "14:30", close: 860.04, sma_20: 854.18, sma_50: 854.79, bb_upper: 861.4, bb_lower: 847.2 }
     ],
     attribution: {
-      category: "MACRO_DOMINATED",
-      drivers: ["Cross-market lead-lag pair TCS.NS exerts negative headwind on MSFT."],
-      headline: "Order book accumulation and dynamic liquidity positioning confirmed on MSFT."
+      category: "DOMESTIC_MACRO",
+      drivers: ["Cross-market lead-lag pair AAPL (+0.77%, RSI 51.0) exerts positive tailwind on HDFCBANK.NS."],
+      headline: "Order book accumulation and dynamic liquidity positioning confirmed on HDFCBANK.NS."
     }
   });
 
@@ -74,6 +91,18 @@ export default function TradingDesk() {
     setMounted(true);
   }, []);
 
+  // Countdown timer for Behavioral Tilt Friction Modal
+  useEffect(() => {
+    if (!tiltModal.open || tiltModal.secondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setTiltModal((prev) => ({
+        ...prev,
+        secondsLeft: Math.max(0, prev.secondsLeft - 1)
+      }));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [tiltModal.open, tiltModal.secondsLeft]);
+
   const loadMarket = async (sym: string) => {
     setLoading(true);
     try {
@@ -88,6 +117,17 @@ export default function TradingDesk() {
       console.warn("Market fetch network warning:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadL2Depth = async (sym: string, qty: number, act: "BUY" | "SELL") => {
+    try {
+      const res = await fetch(`${API_BASE}/api/paper/l2-depth/${sym}?qty=${qty}&action=${act}`);
+      if (res.ok) {
+        setL2Book(await res.json());
+      }
+    } catch (err) {
+      console.warn("L2 depth fetch warning:", err);
     }
   };
 
@@ -110,6 +150,11 @@ export default function TradingDesk() {
       console.warn("Portfolio/Governance fetch warning:", err);
     }
   };
+
+  useEffect(() => {
+    if (!mounted) return;
+    loadL2Depth(ticker, orderQuantity, selectedAction);
+  }, [ticker, orderQuantity, selectedAction, mounted]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -176,6 +221,7 @@ export default function TradingDesk() {
     setTicker(cleanSym);
     setSimResult(null);
     setSimError(null);
+    setBacktestResult(null);
     setHoveredCandleIdx(null);
   };
 
@@ -185,6 +231,7 @@ export default function TradingDesk() {
     setTicker(nextTicker);
     setSimResult(null);
     setSimError(null);
+    setBacktestResult(null);
     setHoveredCandleIdx(null);
   };
 
@@ -223,7 +270,33 @@ export default function TradingDesk() {
     }
   };
 
-  const executeTrade = async (action: "BUY" | "SELL", overrideTicker?: string, overrideQty?: number, overridePrice?: number) => {
+  const runBacktest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!strategyPrompt.trim()) return;
+    setBacktesting(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/backtest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticker, prompt: strategyPrompt }),
+      });
+      if (res.ok) {
+        setBacktestResult(await res.json());
+      }
+    } catch (err) {
+      console.warn("Backtest warning:", err);
+    } finally {
+      setBacktesting(false);
+    }
+  };
+
+  const executeTrade = async (
+    action: "BUY" | "SELL",
+    overrideTicker?: string,
+    overrideQty?: number,
+    overridePrice?: number,
+    bypassTilt: boolean = false
+  ) => {
     const targetTicker = overrideTicker || ticker;
     const targetQty = overrideQty || orderQuantity;
     const targetPrice = overridePrice || marketData?.current_price;
@@ -239,12 +312,23 @@ export default function TradingDesk() {
           action,
           quantity: targetQty,
           current_price: targetPrice,
+          bypass_tilt: bypassTilt
         }),
       });
       if (res.ok) {
         const fill = await res.json();
+        if (fill.tilt_blocked) {
+          setTiltModal({
+            open: true,
+            reason: fill.tilt_reason,
+            secondsLeft: fill.cooldown_seconds || 15,
+            thesis: ""
+          });
+          return;
+        }
+        setTiltModal({ open: false, reason: "", secondsLeft: 0, thesis: "" });
         setBracketAlert(
-          `✓ ${action} FILLED: ${targetQty} ${targetTicker} @ ${fill.executed_price} | SL: ${fill.stop_loss} | TP: ${fill.take_profit}`
+          `✓ ${action} FILLED: ${targetQty} ${targetTicker} @ ${fill.executed_price} (L2 Slip: ${fill.slippage_pct || 0.05}%) | SL: ${fill.stop_loss} | TP: ${fill.take_profit}`
         );
         await loadPortfolioAndGovernance(ticker);
       } else {
@@ -258,7 +342,6 @@ export default function TradingDesk() {
     }
   };
 
-  // Smart Position Sizing Helper
   const applyCapitalPreset = (pctOfVault: number) => {
     const isInr = ticker.endsWith(".NS") || ticker.endsWith(".BO");
     const availableCash = isInr ? Number(portfolio?.inr_cash || 100000) : Number(portfolio?.usd_cash || 10000);
@@ -274,7 +357,7 @@ export default function TradingDesk() {
     setTimeout(() => setCopiedHashId(null), 2000);
   };
 
-  // Interactive Bollinger + Bracket Overlay Chart with Hover Crosshair Scrubber
+  // Bollinger Envelope + Bracket Overlay Chart with Crosshair Scrubber
   const renderBollingerBracketChart = () => {
     const candles = marketData?.candles || [];
     if (candles.length === 0) return null;
@@ -305,7 +388,6 @@ export default function TradingDesk() {
     const upperPoints = candles.map((c: any, i: number) => `${getX(i)},${getY(Number(c.bb_upper || c.close * 1.01))}`).join(" ");
     const lowerPoints = candles.map((c: any, i: number) => `${getX(i)},${getY(Number(c.bb_lower || c.close * 0.99))}`).join(" ");
 
-    // Shaded area between upper and lower Bollinger bands
     const upperCoords = candles.map((c: any, i: number) => `${getX(i)},${getY(Number(c.bb_upper || c.close * 1.01))}`);
     const lowerCoordsReversed = [...candles].reverse().map((c: any, revI: number) => {
       const origI = candles.length - 1 - revI;
@@ -316,7 +398,6 @@ export default function TradingDesk() {
     const slY = getY(activeSL);
     const tpY = getY(activeTP);
     const sym = marketData.currency_symbol || "₹";
-
     const hoveredCandle = hoveredCandleIdx !== null ? candles[hoveredCandleIdx] : null;
 
     return (
@@ -338,7 +419,6 @@ export default function TradingDesk() {
           </div>
         </div>
 
-        {/* Interactive Hover Inspector HUD */}
         <div className="h-6 mb-1 flex items-center justify-between text-[11px] font-mono bg-slate-900/90 px-3 rounded-lg border border-slate-800/80">
           {hoveredCandle ? (
             <>
@@ -357,32 +437,22 @@ export default function TradingDesk() {
           className="w-full h-40 overflow-visible cursor-crosshair"
           onMouseLeave={() => setHoveredCandleIdx(null)}
         >
-          {/* Shaded Bollinger Channel */}
           <polygon points={bandPolygon} fill="rgba(56, 189, 248, 0.08)" />
-
-          {/* Take-Profit Line */}
           <line x1="0" y1={tpY} x2={width} y2={tpY} stroke="#10b981" strokeWidth="1" strokeDasharray="4 4" opacity="0.8" />
           <text x={width - 4} y={tpY - 4} fill="#34d399" fontSize="9" fontWeight="bold" textAnchor="end">
             TP: {sym}{activeTP.toFixed(2)}
           </text>
 
-          {/* Stop-Loss Line */}
           <line x1="0" y1={slY} x2={width} y2={slY} stroke="#f43f5e" strokeWidth="1" strokeDasharray="4 4" opacity="0.8" />
           <text x={width - 4} y={slY + 10} fill="#fb7185" fontSize="9" fontWeight="bold" textAnchor="end">
             SL: {sym}{activeSL.toFixed(2)}
           </text>
 
-          {/* Bollinger Upper & Lower Bands */}
           <polyline fill="none" stroke="#38bdf8" strokeWidth="1.2" strokeDasharray="2 3" opacity="0.7" points={upperPoints} />
           <polyline fill="none" stroke="#38bdf8" strokeWidth="1.2" strokeDasharray="2 3" opacity="0.7" points={lowerPoints} />
-
-          {/* 20-SMA Baseline */}
           <polyline fill="none" stroke="#fbbf24" strokeWidth="1.5" strokeDasharray="5 3" opacity="0.9" points={smaPoints} />
-
-          {/* Spot Price Curve */}
           <polyline fill="none" stroke="#10b981" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" points={pricePoints} />
 
-          {/* Active Crosshair */}
           {hoveredCandleIdx !== null && (
             <g>
               <line
@@ -405,7 +475,6 @@ export default function TradingDesk() {
             </g>
           )}
 
-          {/* Invisible Interactive Hover Hit-Slices */}
           {candles.map((_: any, i: number) => {
             const sliceWidth = width / Math.max(candles.length, 1);
             return (
@@ -425,7 +494,7 @@ export default function TradingDesk() {
     );
   };
 
-  // Interactive 5-Axis Agent Consensus Radar Chart
+  // 5-Axis Agent Consensus Radar Chart
   const renderConsensusRadarChart = (metrics: any[]) => {
     if (!metrics || metrics.length < 3) return null;
     const size = 240;
@@ -508,16 +577,62 @@ export default function TradingDesk() {
     );
   }
 
-  // Order ticket live cost & risk preview calculations
   const sym = marketData.currency_symbol || (ticker.endsWith(".NS") ? "₹" : "$");
   const liveSpot = Number(marketData.current_price || 0);
-  const estOrderValue = liveSpot * orderQuantity;
+  const estExecPrice = l2Book?.vwap_exec_price || liveSpot;
+  const estSlippagePct = l2Book?.slippage_pct || 0.05;
+  const estOrderValue = estExecPrice * orderQuantity;
   const estFee = estOrderValue * 0.0003;
   const slPct = simResult?.volatility_profile?.dynamic_sl_pct || 2.5;
   const estMaxRisk = estOrderValue * (slPct / 100);
 
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans antialiased pb-16">
+      {/* Behavioral Tilt Cool-Down Friction Modal */}
+      {tiltModal.open && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white max-w-md w-full rounded-2xl border border-rose-200 shadow-2xl p-6 space-y-4">
+            <div className="flex items-center space-x-2.5 text-rose-600">
+              <AlertTriangle className="w-6 h-6 shrink-0" />
+              <h3 className="font-extrabold text-base text-slate-900">Behavioral Tilt Guard Intercepted Order</h3>
+            </div>
+            <p className="text-xs text-slate-700 bg-rose-50 border border-rose-200 p-3.5 rounded-xl leading-relaxed font-medium">
+              {tiltModal.reason}
+            </p>
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase text-slate-500">
+                Mandatory Trade Thesis (Required to Override)
+              </label>
+              <input
+                type="text"
+                placeholder="State objective technical catalyst for overriding..."
+                value={tiltModal.thesis}
+                onChange={(e) => setTiltModal({ ...tiltModal, thesis: e.target.value })}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div className="flex items-center justify-end space-x-2 pt-2">
+              <button
+                onClick={() => setTiltModal({ open: false, reason: "", secondsLeft: 0, thesis: "" })}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+              >
+                Cancel Order
+              </button>
+              <button
+                disabled={tiltModal.secondsLeft > 0 || tiltModal.thesis.trim().length < 5}
+                onClick={() => executeTrade(selectedAction, ticker, orderQuantity, liveSpot, true)}
+                className="flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white disabled:opacity-40 cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>
+                  {tiltModal.secondsLeft > 0 ? `Cool-Down (${tiltModal.secondsLeft}s)` : "Confirm Thesis & Route"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Institutional Status Bar */}
       <div className="bg-slate-950 text-slate-300 text-[11px] font-mono py-1.5 px-6 border-b border-slate-800 flex items-center justify-between overflow-x-auto">
         <div className="flex items-center space-x-5 shrink-0">
@@ -526,7 +641,7 @@ export default function TradingDesk() {
             <span>ENGINE: ONLINE</span>
           </span>
           <span>RISK CAP: <strong className="text-white">5.0%</strong></span>
-          <span>CONFIDENCE FLOOR: <strong className="text-white">70.0%</strong></span>
+          <span>L2 BOOK: <strong className="text-amber-400">5-TIER VWAP</strong></span>
           <span>GOVERNANCE: <strong className="text-sky-400">SHA-256 VERIFIED</strong></span>
         </div>
         <div className="flex items-center space-x-4 shrink-0">
@@ -544,7 +659,7 @@ export default function TradingDesk() {
             </div>
             <div>
               <h1 className="font-extrabold text-slate-900 text-base tracking-tight leading-tight">Autonomous Trading Desk</h1>
-              <p className="text-[11px] text-slate-500 font-medium">Neuro-Symbolic Consensus · Cryptographic Governance Terminal</p>
+              <p className="text-[11px] text-slate-500 font-medium">Neuro-Symbolic Consensus · L2 Execution & Strategy Sandbox</p>
             </div>
           </div>
 
@@ -552,8 +667,9 @@ export default function TradingDesk() {
           <div className="hidden lg:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             {[
               { id: "ALL", label: "All Panels" },
-              { id: "CHARTS", label: "Market & Charts" },
+              { id: "CHARTS", label: "Market & L2 Book" },
               { id: "DEBATE", label: "Agent Debate" },
+              { id: "SANDBOX", label: "Strategy Backtester" },
               { id: "GOVERNANCE", label: "Audit & Vaults" }
             ].map((tab) => (
               <button
@@ -729,38 +845,59 @@ export default function TradingDesk() {
               </div>
             </div>
 
-            {/* Chart 1 + Contagion Attribution */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {renderBollingerBracketChart()}
+            {/* Chart 1 + L2 Order Book Depth Ladder */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2">
+                {renderBollingerBracketChart()}
+              </div>
 
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3 flex flex-col justify-between">
+              {/* Synthetic L2 Bid/Ask Order Book Depth Ladder */}
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center space-x-2">
-                      <Globe2 className="w-4 h-4 text-blue-600" />
-                      <h2 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-                        Cross-Market Contagion & Catalyst: {marketData.ticker}
-                      </h2>
-                    </div>
-                    <span className="bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
-                      {marketData.attribution?.category || "DOMESTIC_MACRO"}
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+                      L2 Order Book Depth ({ticker})
+                    </span>
+                    <span className="text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded">
+                      VWAP Slip: {estSlippagePct}%
                     </span>
                   </div>
-                  <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 text-xs text-slate-700 mb-2.5">
-                    <span className="font-extrabold text-slate-500 uppercase text-[10px] block mb-1">US ↔ NSE Lead-Lag Driver</span>
-                    {simResult?.contagion?.summary || marketData.attribution?.drivers?.[0] || "Asset movement driven by institutional volume buildup."}
-                  </div>
-                </div>
-                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 text-xs text-slate-800 italic">
-                  <span className="font-extrabold text-slate-500 uppercase text-[10px] block mb-1 not-italic">Top Corporate Catalyst</span>
-                  "{marketData.attribution?.headline || "Steady institutional order flow recorded."}"
+                  <p className="text-[11px] text-slate-400 mb-3">
+                    Live 5-tier liquidity ladder modeling market impact for <strong>{orderQuantity}</strong> share(s).
+                  </p>
+
+                  {l2Book && (
+                    <div className="space-y-1 text-[11px] font-mono">
+                      {[...(l2Book.asks || [])].reverse().slice(0, 3).map((a: any) => (
+                        <div key={`ask-${a.level}`} className="flex justify-between items-center bg-rose-50/70 px-2.5 py-1 rounded text-rose-800">
+                          <span>ASK L{a.level}</span>
+                          <span className="font-bold">{sym}{Number(a.price).toFixed(2)}</span>
+                          <span className="text-rose-600/80">{a.size} qty</span>
+                        </div>
+                      ))}
+
+                      <div className="flex justify-between items-center bg-slate-900 text-white px-2.5 py-1.5 rounded font-bold my-1">
+                        <span>SPOT MID</span>
+                        <span>{sym}{liveSpot.toFixed(2)}</span>
+                        <span className="text-emerald-400 text-[10px]">VWAP: {sym}{Number(estExecPrice).toFixed(2)}</span>
+                      </div>
+
+                      {(l2Book.bids || []).slice(0, 3).map((b: any) => (
+                        <div key={`bid-${b.level}`} className="flex justify-between items-center bg-emerald-50/70 px-2.5 py-1 rounded text-emerald-800">
+                          <span>BID L{b.level}</span>
+                          <span className="font-bold">{sym}{Number(b.price).toFixed(2)}</span>
+                          <span className="text-emerald-600/80">{b.size} qty</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
           </>
         )}
 
-        {/* Active Holdings & Real-Time Unrealized PnL with One-Click Flatten */}
+        {/* Active Holdings & Real-Time Unrealized PnL */}
         {(workspaceView === "ALL" || workspaceView === "CHARTS" || workspaceView === "GOVERNANCE") && positions.length > 0 && (
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between">
@@ -810,7 +947,7 @@ export default function TradingDesk() {
                           <button
                             suppressHydrationWarning
                             disabled={orderSubmitting}
-                            onClick={() => executeTrade("SELL", p.ticker, p.quantity, posLivePrice)}
+                            onClick={() => executeTrade("SELL", p.ticker, p.quantity, posLivePrice, true)}
                             className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-[11px] font-bold transition-all cursor-pointer"
                           >
                             <XCircle className="w-3 h-3" />
@@ -823,6 +960,77 @@ export default function TradingDesk() {
                 </tbody>
               </table>
             </div>
+          </div>
+        )}
+
+        {/* Natural-Language Strategy Compiler & 30-Day Historical Replay Sandbox */}
+        {(workspaceView === "ALL" || workspaceView === "SANDBOX") && (
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center space-x-2.5">
+                <div className="bg-indigo-50 text-indigo-600 p-2 rounded-xl border border-indigo-200/70">
+                  <FlaskConical className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-sm text-slate-900">Natural-Language Strategy Compiler & Historical Replay Sandbox</h3>
+                  <p className="text-xs text-slate-400">Compile plain-English rules into deterministic filters and replay across historical bars</p>
+                </div>
+              </div>
+              <span className="text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-full border border-indigo-200">
+                Zero-Capital Strategy Validation
+              </span>
+            </div>
+
+            <form onSubmit={runBacktest} className="flex flex-col sm:flex-row gap-3">
+              <input
+                suppressHydrationWarning
+                type="text"
+                value={strategyPrompt}
+                onChange={(e) => setStrategyPrompt(e.target.value)}
+                placeholder="e.g., Buy when RSI < 38 and price > 20-SMA with a 2% stop and 4% take profit"
+                className="flex-1 px-4 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                suppressHydrationWarning
+                type="submit"
+                disabled={backtesting}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {backtesting ? "Replaying Historical Bars..." : `Backtest on ${ticker}`}
+              </button>
+            </form>
+
+            {backtestResult && (
+              <div className="space-y-4 pt-2 border-t border-slate-100">
+                <div className="bg-slate-900 text-slate-200 px-4 py-2.5 rounded-xl text-xs font-mono flex flex-wrap justify-between items-center gap-2">
+                  <span>Compiled Rule: <strong className="text-sky-400">{backtestResult.compiled_rules?.summary}</strong></span>
+                  <span className="text-slate-400">Initial Vault: {backtestResult.currency_symbol}{Number(backtestResult.initial_capital).toLocaleString()}</span>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Simulated Return</span>
+                    <p className={`text-xl font-black mt-1 ${backtestResult.net_return_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                      {backtestResult.net_return_pct >= 0 ? "+" : ""}{backtestResult.net_return_pct}%
+                    </p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Ending Equity</span>
+                    <p className="text-xl font-black text-slate-900 mt-1">
+                      {backtestResult.currency_symbol}{Number(backtestResult.final_equity).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Win Rate ({backtestResult.total_trades} Trades)</span>
+                    <p className="text-xl font-black text-slate-900 mt-1">{backtestResult.win_rate_pct}%</p>
+                  </div>
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/70">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase">Annualized Sharpe</span>
+                    <p className="text-xl font-black text-indigo-600 mt-1">{backtestResult.sharpe_ratio}</p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -889,7 +1097,6 @@ export default function TradingDesk() {
               </div>
             </div>
 
-            {/* Chart 2 (Agent Consensus Radar) + Adversarial Debate Cards */}
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
               <div className="lg:col-span-1">
                 {renderConsensusRadarChart(simResult.radar_metrics)}
@@ -947,7 +1154,6 @@ export default function TradingDesk() {
               </div>
             </div>
 
-            {/* Quant vs Beginner Tabs */}
             <div className="border border-slate-200 rounded-xl overflow-hidden">
               <div className="flex items-center border-b border-slate-200 bg-slate-50">
                 <button
@@ -1012,7 +1218,7 @@ export default function TradingDesk() {
               </div>
             </div>
 
-            {/* Interactive Paper Execution Ticket with Smart Sizing Calculator */}
+            {/* Interactive Paper Execution Ticket with Smart Sizing Calculator & L2 VWAP Impact */}
             <div className="bg-slate-950 text-white p-5 rounded-2xl border border-slate-800 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -1020,11 +1226,10 @@ export default function TradingDesk() {
                     <SlidersHorizontal className="w-3.5 h-3.5" /> Interactive Paper Execution Ticket ({ticker})
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Arms automated ±{slPct}% Stop-Loss and +{(slPct * 1.5).toFixed(2)}% Take-Profit brackets upon fill.
+                    Walks 5-level L2 order book ({estSlippagePct}% impact) and arms automated ±{slPct}% Stop-Loss brackets.
                   </p>
                 </div>
 
-                {/* Quick Capital Allocation Pills */}
                 <div className="flex items-center space-x-1.5">
                   <span className="text-[10px] font-bold uppercase text-slate-400 mr-1">Auto-Size:</span>
                   {[
@@ -1046,15 +1251,14 @@ export default function TradingDesk() {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-800/80">
-                {/* Live Pre-Trade Cost & Risk Preview */}
                 <div className="flex flex-wrap items-center gap-5 text-xs font-mono">
                   <div>
-                    <span className="text-slate-500 block text-[10px]">EST. EXPOSURE</span>
+                    <span className="text-slate-500 block text-[10px]">EST. VWAP EXPOSURE</span>
                     <span className="font-bold text-white">{sym}{estOrderValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[10px]">BROKERAGE (3 BPS)</span>
-                    <span className="font-bold text-slate-300">{sym}{estFee.toFixed(2)}</span>
+                    <span className="text-slate-500 block text-[10px]">L2 IMPACT / FEE</span>
+                    <span className="font-bold text-amber-300">{estSlippagePct}% / {sym}{estFee.toFixed(2)}</span>
                   </div>
                   <div>
                     <span className="text-slate-500 block text-[10px]">MAX BRACKET RISK (-{slPct}%)</span>
@@ -1117,7 +1321,6 @@ export default function TradingDesk() {
         {(workspaceView === "ALL" || workspaceView === "GOVERNANCE") && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Counterfactual Shadow Regret Engine */}
               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
@@ -1158,7 +1361,6 @@ export default function TradingDesk() {
                 )}
               </div>
 
-              {/* Cryptographic SHA-256 Audit Chain with Copy-to-Clipboard */}
               <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
