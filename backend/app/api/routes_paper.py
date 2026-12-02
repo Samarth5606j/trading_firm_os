@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.database.models import get_connection
-from app.services.paper_broker import execute_paper_order
+from app.services.paper_broker import execute_paper_order, simulate_l2_order_book
 from app.services.governance import evaluate_shadow_portfolio
 from app.data.ingestor import fetch_market_data
 
@@ -12,15 +12,23 @@ class OrderRequest(BaseModel):
     action: str
     quantity: int
     current_price: float
+    bypass_tilt: bool = False
 
 @router.post("/order")
 def create_order(req: OrderRequest):
     try:
-        return execute_paper_order(req.ticker, req.action, req.quantity, req.current_price)
+        return execute_paper_order(req.ticker, req.action, req.quantity, req.current_price, req.bypass_tilt)
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/l2-depth/{ticker}")
+def get_l2_depth(ticker: str, qty: int = 10, action: str = "BUY"):
+    ticker = ticker.upper().strip()
+    mkt = fetch_market_data(ticker)
+    spot = float(mkt.get("current_price", 100.0))
+    return simulate_l2_order_book(ticker, spot, max(1, qty), action.upper())
 
 @router.get("/portfolio")
 def get_portfolio():
