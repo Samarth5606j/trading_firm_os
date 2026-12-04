@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import {
-  Activity, Globe2, ShieldAlert, CheckCircle2,
+  Activity, ShieldAlert, CheckCircle2,
   ArrowUpRight, ArrowDownRight, RefreshCcw, BookOpen, BarChart3,
   Wallet, Clock, Search, TrendingUp, Radio, ShieldCheck,
   GitCompare, Cpu, Copy, Check, XCircle, Layers, SlidersHorizontal,
@@ -71,7 +71,15 @@ export default function TradingDesk() {
   const [hoveredCandleIdx, setHoveredCandleIdx] = useState<number | null>(null);
   const [copiedHashId, setCopiedHashId] = useState<number | null>(null);
 
+  // Historical Period Chart & Analysis State
+  const [historyPeriod, setHistoryPeriod] = useState<"1W" | "1M" | "3M" | "6M" | "1Y" | "MAX">("1M");
+  const [historyData, setHistoryData] = useState<any>(null);
+  const [hoveredHistIdx, setHoveredHistIdx] = useState<number | null>(null);
+
+  // L2 Order Book State
   const [l2Book, setL2Book] = useState<any>(null);
+
+  // Behavioral Tilt Interception Modal State
   const [tiltModal, setTiltModal] = useState<{ open: boolean; reason: string; secondsLeft: number; thesis: string }>({
     open: false,
     reason: "",
@@ -79,6 +87,7 @@ export default function TradingDesk() {
     thesis: ""
   });
 
+  // Natural-Language Strategy Backtest Sandbox State
   const [strategyPrompt, setStrategyPrompt] = useState("Buy when RSI < 45 and price is above 20-SMA, with a 2.5% stop and 4.5% take profit");
   const [backtestResult, setBacktestResult] = useState<any>(null);
   const [backtesting, setBacktesting] = useState(false);
@@ -166,6 +175,17 @@ export default function TradingDesk() {
     }
   };
 
+  const loadHistoricalPerformance = async (sym: string, period: string) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/market/history/${sym}?period=${period}`);
+      if (res.ok) {
+        setHistoryData(await res.json());
+      }
+    } catch (err) {
+      console.warn("History fetch warning:", err);
+    }
+  };
+
   const loadL2Depth = async (sym: string, qty: number, act: "BUY" | "SELL") => {
     try {
       const res = await fetch(`${API_BASE}/api/paper/l2-depth/${sym}?qty=${qty}&action=${act}`);
@@ -201,6 +221,11 @@ export default function TradingDesk() {
     if (!mounted) return;
     loadL2Depth(ticker, orderQuantity, selectedAction);
   }, [ticker, orderQuantity, selectedAction, mounted]);
+
+  useEffect(() => {
+    if (!mounted) return;
+    loadHistoricalPerformance(ticker, historyPeriod);
+  }, [ticker, historyPeriod, mounted]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -274,6 +299,7 @@ export default function TradingDesk() {
     setSimError(null);
     setBacktestResult(null);
     setHoveredCandleIdx(null);
+    setHoveredHistIdx(null);
     setDropdownOpen(false);
   };
 
@@ -285,6 +311,7 @@ export default function TradingDesk() {
     setSimError(null);
     setBacktestResult(null);
     setHoveredCandleIdx(null);
+    setHoveredHistIdx(null);
   };
 
   const handleCustomSearch = (e: React.FormEvent) => {
@@ -409,7 +436,6 @@ export default function TradingDesk() {
     setTimeout(() => setCopiedHashId(null), 2000);
   };
 
-  // Filtered stocks for the searchable dropdown
   const allStocks = [...REGISTERED_STOCKS.INDIA, ...REGISTERED_STOCKS.US];
   const filteredStocks = customTicker.trim()
     ? allStocks.filter(
@@ -420,6 +446,7 @@ export default function TradingDesk() {
       )
     : REGISTERED_STOCKS[activeMarket];
 
+  // Intraday Bollinger Envelope + Bracket Overlay Chart
   const renderBollingerBracketChart = () => {
     const candles = marketData?.candles || [];
     if (candles.length === 0) return null;
@@ -466,7 +493,7 @@ export default function TradingDesk() {
       <div className="w-full bg-slate-950 rounded-2xl p-5 text-white shadow-md border border-slate-800 flex flex-col justify-between relative">
         <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
           <div className="flex items-center space-x-2">
-            <span className="text-xs font-bold text-slate-200 tracking-wide">Bollinger Envelope & Bracket Telemetry ({ticker})</span>
+            <span className="text-xs font-bold text-slate-200 tracking-wide">Bollinger Envelope &amp; Bracket Telemetry ({ticker})</span>
             {wsConnected && (
               <span className="flex items-center space-x-1 text-[10px] text-emerald-400 font-extrabold uppercase bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-700/70">
                 <Radio className="w-2.5 h-2.5 animate-pulse" />
@@ -490,7 +517,7 @@ export default function TradingDesk() {
               <span className="text-sky-300">BB: [{sym}{Number(hoveredCandle.bb_lower || 0).toFixed(1)} – {sym}{Number(hoveredCandle.bb_upper || 0).toFixed(1)}]</span>
             </>
           ) : (
-            <span className="text-slate-500 text-[10px]">Hover across chart tape to inspect bar-by-bar Bollinger & SMA telemetry</span>
+            <span className="text-slate-500 text-[10px]">Hover across chart tape to inspect bar-by-bar Bollinger &amp; SMA telemetry</span>
           )}
         </div>
 
@@ -556,6 +583,181 @@ export default function TradingDesk() {
     );
   };
 
+  // Multi-Timeframe Historical Stock Performance Chart + Period Quantitative Analysis
+  const renderHistoricalPerformanceCard = () => {
+    if (!historyData || !historyData.series || historyData.series.length === 0) return null;
+
+    const series = historyData.series;
+    const closes = series.map((s: any) => Number(s.close));
+    const min = Math.min(...closes);
+    const max = Math.max(...closes);
+    const range = max - min || 1;
+    const width = 680;
+    const height = 190;
+
+    const getX = (i: number) => (i / Math.max(series.length - 1, 1)) * width;
+    const getY = (val: number) => height - ((val - min) / range) * (height - 28) - 14;
+
+    const isPositive = historyData.period_return_pct >= 0;
+    const strokeColor = isPositive ? "#10b981" : "#f43f5e";
+    const fillColor = isPositive ? "rgba(16, 185, 129, 0.14)" : "rgba(244, 63, 94, 0.14)";
+
+    const linePoints = series.map((s: any, i: number) => `${getX(i)},${getY(Number(s.close))}`).join(" ");
+    const smaPoints = series.map((s: any, i: number) => `${getX(i)},${getY(Number(s.sma_20 || s.close))}`).join(" ");
+    const areaPoints = `0,${height} ${linePoints} ${width},${height}`;
+
+    const hSym = historyData.currency_symbol || "₹";
+    const hoveredPt = hoveredHistIdx !== null ? series[hoveredHistIdx] : null;
+
+    return (
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center space-x-2.5">
+              <h3 className="font-extrabold text-base text-slate-900">
+                Historical Performance &amp; Period Analysis ({historyData.ticker})
+              </h3>
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
+                isPositive ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
+              }`}>
+                {isPositive ? "+" : ""}{historyData.period_return_pct}% ({historyPeriod})
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {series[0]?.date} → {series[series.length - 1]?.date} · 20-Period Moving Average Trend Overlay
+            </p>
+          </div>
+
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            {(["1W", "1M", "3M", "6M", "1Y", "MAX"] as const).map((tf) => (
+              <button
+                key={tf}
+                type="button"
+                suppressHydrationWarning
+                onClick={() => {
+                  setHistoryPeriod(tf);
+                  setHoveredHistIdx(null);
+                }}
+                className={`px-3 py-1 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                  historyPeriod === tf
+                    ? "bg-slate-900 text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 bg-slate-950 rounded-2xl p-5 text-white border border-slate-800 flex flex-col justify-between">
+            <div className="h-6 mb-2 flex items-center justify-between text-[11px] font-mono bg-slate-900/90 px-3 rounded-lg border border-slate-800">
+              {hoveredPt ? (
+                <>
+                  <span className="text-slate-400">Date: <strong className="text-white">{hoveredPt.date}</strong></span>
+                  <span className={isPositive ? "text-emerald-400" : "text-rose-400"}>
+                    Close: <strong>{hSym}{Number(hoveredPt.close).toFixed(2)}</strong>
+                  </span>
+                  <span className="text-amber-300">20-SMA: <strong>{hSym}{Number(hoveredPt.sma_20).toFixed(2)}</strong></span>
+                </>
+              ) : (
+                <span className="text-slate-400 text-[10px]">
+                  Hover across the {historyPeriod} trajectory to inspect historical close &amp; trend baseline
+                </span>
+              )}
+            </div>
+
+            <svg
+              viewBox={`0 0 ${width} ${height}`}
+              className="w-full h-44 overflow-visible cursor-crosshair"
+              onMouseLeave={() => setHoveredHistIdx(null)}
+            >
+              <polygon points={areaPoints} fill={fillColor} />
+              <polyline fill="none" stroke="#fbbf24" strokeWidth="1.4" strokeDasharray="4 3" opacity="0.8" points={smaPoints} />
+              <polyline fill="none" stroke={strokeColor} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={linePoints} />
+
+              {hoveredHistIdx !== null && (
+                <g>
+                  <line
+                    x1={getX(hoveredHistIdx)}
+                    y1="0"
+                    x2={getX(hoveredHistIdx)}
+                    y2={height}
+                    stroke="#94a3b8"
+                    strokeWidth="1"
+                    strokeDasharray="2 2"
+                  />
+                  <circle
+                    cx={getX(hoveredHistIdx)}
+                    cy={getY(Number(series[hoveredHistIdx].close))}
+                    r="4.5"
+                    fill={strokeColor}
+                    stroke="#ffffff"
+                    strokeWidth="1.5"
+                  />
+                </g>
+              )}
+
+              {series.map((_: any, i: number) => {
+                const sliceW = width / Math.max(series.length, 1);
+                return (
+                  <rect
+                    key={i}
+                    x={Math.max(0, getX(i) - sliceW / 2)}
+                    y="0"
+                    width={sliceW}
+                    height={height}
+                    fill="transparent"
+                    onMouseEnter={() => setHoveredHistIdx(i)}
+                  />
+                );
+              })}
+            </svg>
+          </div>
+
+          <div className="flex flex-col justify-between space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+                <span className="text-[10px] font-bold uppercase text-slate-400">Period High</span>
+                <p className="text-base font-black text-emerald-600 mt-0.5">{hSym}{Number(historyData.period_high).toFixed(2)}</p>
+              </div>
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+                <span className="text-[10px] font-bold uppercase text-slate-400">Period Low</span>
+                <p className="text-base font-black text-rose-600 mt-0.5">{hSym}{Number(historyData.period_low).toFixed(2)}</p>
+              </div>
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+                <span className="text-[10px] font-bold uppercase text-slate-400">Max Drawdown</span>
+                <p className="text-base font-black text-slate-900 mt-0.5">{historyData.max_drawdown_pct}%</p>
+              </div>
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/70">
+                <span className="text-[10px] font-bold uppercase text-slate-400">Volatility / Sharpe</span>
+                <p className="text-base font-black text-indigo-600 mt-0.5">
+                  {historyData.annualized_volatility_pct}% · {historyData.sharpe_ratio}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-blue-50/70 border border-blue-200/80 p-3.5 rounded-xl space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800">
+                  Quantitative Period Analysis
+                </span>
+                <span className="text-[10px] font-bold text-blue-700 bg-white px-2 py-0.5 rounded border border-blue-200">
+                  Range Pos: {historyData.range_percentile}%
+                </span>
+              </div>
+              <p className="text-xs text-slate-800 leading-relaxed font-medium">
+                {historyData.analysis_summary}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  // 5-Axis Agent Consensus Radar Chart
   const renderConsensusRadarChart = (metrics: any[]) => {
     if (!metrics || metrics.length < 3) return null;
     const size = 240;
@@ -632,7 +834,7 @@ export default function TradingDesk() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-xs font-bold text-slate-400 animate-pulse">
-          Initializing Multi-Agent LLM Trading Firm & Debate Simulator...
+          Initializing Multi-Agent LLM Trading Firm &amp; Debate Simulator...
         </div>
       </div>
     );
@@ -728,11 +930,10 @@ export default function TradingDesk() {
             </div>
           </div>
 
-          {/* Workspace Mode Switcher */}
           <div className="hidden xl:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             {[
               { id: "ALL", label: "All Panels" },
-              { id: "CHARTS", label: "Market & L2 Book" },
+              { id: "CHARTS", label: "Market & Charts" },
               { id: "DEBATE", label: "Agent Debate" },
               { id: "SANDBOX", label: "Strategy Backtester" },
               { id: "GOVERNANCE", label: "Audit & Vaults" }
@@ -752,7 +953,6 @@ export default function TradingDesk() {
             ))}
           </div>
 
-          {/* Market Jurisdiction Switcher */}
           <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
             <button
               suppressHydrationWarning
@@ -905,7 +1105,7 @@ export default function TradingDesk() {
           </div>
         )}
 
-        {/* Primary Market KPI Strip */}
+        {/* Primary Market KPI Strip, Intraday Chart, L2 Order Book & Historical Period Chart */}
         {(workspaceView === "ALL" || workspaceView === "CHARTS") && (
           <>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -958,7 +1158,7 @@ export default function TradingDesk() {
               </div>
             </div>
 
-            {/* Chart 1 + L2 Order Book Depth Ladder */}
+            {/* Chart 1 (Intraday Bollinger) + L2 Order Book Depth Ladder */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2">
                 {renderBollingerBracketChart()}
@@ -1006,6 +1206,9 @@ export default function TradingDesk() {
                 </div>
               </div>
             </div>
+
+            {/* Historical Stock Performance Chart & Period Analysis (1W - MAX) */}
+            {renderHistoricalPerformanceCard()}
           </>
         )}
 
@@ -1015,7 +1218,7 @@ export default function TradingDesk() {
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2">
                 <TrendingUp className="w-5 h-5 text-emerald-600" />
-                <h3 className="font-bold text-sm text-slate-900">Active Holdings & Real-Time Unrealized PnL</h3>
+                <h3 className="font-bold text-sm text-slate-900">Active Holdings &amp; Real-Time Unrealized PnL</h3>
               </div>
               <span className="text-xs text-slate-400 font-medium">Armed with automated SL / TP bracket execution</span>
             </div>
