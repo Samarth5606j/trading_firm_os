@@ -6,16 +6,59 @@ import {
   ArrowUpRight, ArrowDownRight, RefreshCcw, BookOpen, BarChart3,
   Wallet, Clock, Search, TrendingUp, Radio, ShieldCheck,
   GitCompare, Cpu, Copy, Check, XCircle, Layers, SlidersHorizontal,
-  FlaskConical, AlertTriangle, Lock
+  FlaskConical, AlertTriangle, Lock, ChevronDown
 } from "lucide-react";
+
+const REGISTERED_STOCKS = {
+  INDIA: [
+    { symbol: "RELIANCE.NS", name: "Reliance Industries Ltd.", sector: "Energy & Telecom" },
+    { symbol: "TCS.NS", name: "Tata Consultancy Services Ltd.", sector: "IT Services" },
+    { symbol: "INFY.NS", name: "Infosys Ltd.", sector: "IT Services" },
+    { symbol: "HDFCBANK.NS", name: "HDFC Bank Ltd.", sector: "Banking" },
+    { symbol: "ICICIBANK.NS", name: "ICICI Bank Ltd.", sector: "Banking" },
+    { symbol: "SBIN.NS", name: "State Bank of India", sector: "PSU Banking" },
+    { symbol: "BHARTIARTL.NS", name: "Bharti Airtel Ltd.", sector: "Telecom" },
+    { symbol: "TATAMOTORS.NS", name: "Tata Motors Ltd.", sector: "Automobiles" },
+    { symbol: "LT.NS", name: "Larsen & Toubro Ltd.", sector: "Infrastructure" },
+    { symbol: "BAJFINANCE.NS", name: "Bajaj Finance Ltd.", sector: "NBFC" },
+    { symbol: "KOTAKBANK.NS", name: "Kotak Mahindra Bank Ltd.", sector: "Banking" },
+    { symbol: "AXISBANK.NS", name: "Axis Bank Ltd.", sector: "Banking" },
+    { symbol: "HINDUNILVR.NS", name: "Hindustan Unilever Ltd.", sector: "FMCG" },
+    { symbol: "ITC.NS", name: "ITC Ltd.", sector: "FMCG" },
+    { symbol: "SUNPHARMA.NS", name: "Sun Pharmaceutical Inds.", sector: "Healthcare" },
+    { symbol: "MARUTI.NS", name: "Maruti Suzuki India Ltd.", sector: "Automobiles" },
+    { symbol: "M&M.NS", name: "Mahindra & Mahindra Ltd.", sector: "Automobiles" },
+    { symbol: "HCLTECH.NS", name: "HCL Technologies Ltd.", sector: "IT Services" },
+    { symbol: "WIPRO.NS", name: "Wipro Ltd.", sector: "IT Services" },
+    { symbol: "ADANIPORTS.NS", name: "Adani Ports & SEZ Ltd.", sector: "Logistics" }
+  ],
+  US: [
+    { symbol: "NVDA", name: "NVIDIA Corporation", sector: "Semiconductors & AI" },
+    { symbol: "AAPL", name: "Apple Inc.", sector: "Consumer Tech" },
+    { symbol: "MSFT", name: "Microsoft Corporation", sector: "Enterprise Cloud & AI" },
+    { symbol: "GOOGL", name: "Alphabet Inc. (Class A)", sector: "Internet & AI" },
+    { symbol: "AMZN", name: "Amazon.com Inc.", sector: "E-Commerce & AWS" },
+    { symbol: "TSLA", name: "Tesla Inc.", sector: "EV & Autonomous" },
+    { symbol: "META", name: "Meta Platforms Inc.", sector: "Social & AI" },
+    { symbol: "AVGO", name: "Broadcom Inc.", sector: "Semiconductors" },
+    { symbol: "AMD", name: "Advanced Micro Devices", sector: "Semiconductors" },
+    { symbol: "NFLX", name: "Netflix Inc.", sector: "Streaming Media" },
+    { symbol: "PLTR", name: "Palantir Technologies", sector: "Defense & Data AI" },
+    { symbol: "CRWD", name: "CrowdStrike Holdings", sector: "Cybersecurity" },
+    { symbol: "INTC", name: "Intel Corporation", sector: "Semiconductors" },
+    { symbol: "QCOM", name: "Qualcomm Inc.", sector: "Wireless & Chips" },
+    { symbol: "ADBE", name: "Adobe Inc.", sector: "Enterprise Software" }
+  ]
+};
 
 export default function TradingDesk() {
   const [mounted, setMounted] = useState(false);
   const [selectedAction, setSelectedAction] = useState<"BUY" | "SELL">("BUY");
   const [activeMarket, setActiveMarket] = useState<"INDIA" | "US">("INDIA");
   const [workspaceView, setWorkspaceView] = useState<"ALL" | "CHARTS" | "DEBATE" | "SANDBOX" | "GOVERNANCE">("ALL");
-  const [ticker, setTicker] = useState("HDFCBANK.NS");
+  const [ticker, setTicker] = useState("RELIANCE.NS");
   const [customTicker, setCustomTicker] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [simResult, setSimResult] = useState<any>(null);
   const [simError, setSimError] = useState<string | null>(null);
   const [bracketAlert, setBracketAlert] = useState<string | null>(null);
@@ -28,10 +71,7 @@ export default function TradingDesk() {
   const [hoveredCandleIdx, setHoveredCandleIdx] = useState<number | null>(null);
   const [copiedHashId, setCopiedHashId] = useState<number | null>(null);
 
-  // L2 Order Book State
   const [l2Book, setL2Book] = useState<any>(null);
-
-  // Behavioral Tilt Interception Modal State
   const [tiltModal, setTiltModal] = useState<{ open: boolean; reason: string; secondsLeft: number; thesis: string }>({
     open: false,
     reason: "",
@@ -39,7 +79,6 @@ export default function TradingDesk() {
     thesis: ""
   });
 
-  // Natural-Language Strategy Backtest Sandbox State
   const [strategyPrompt, setStrategyPrompt] = useState("Buy when RSI < 45 and price is above 20-SMA, with a 2.5% stop and 4.5% take profit");
   const [backtestResult, setBacktestResult] = useState<any>(null);
   const [backtesting, setBacktesting] = useState(false);
@@ -58,40 +97,47 @@ export default function TradingDesk() {
   });
 
   const [marketData, setMarketData] = useState<any>({
-    ticker: "HDFCBANK.NS",
+    ticker: "RELIANCE.NS",
     currency_symbol: "₹",
-    current_price: 860.04,
-    change_pct: 0.14,
-    rsi: 58.7,
-    sma_20: 854.18,
-    sma_50: 854.79,
-    pe_ratio: 17.4,
+    current_price: 1341.60,
+    change_pct: 0.44,
+    rsi: 59.7,
+    sma_20: 1335.20,
+    sma_50: 1328.40,
+    pe_ratio: 22.1,
     candles: [
-      { time: "10:00", close: 852.0, sma_20: 851.0, sma_50: 852.5, bb_upper: 856.5, bb_lower: 845.5 },
-      { time: "11:30", close: 855.2, sma_20: 852.5, sma_50: 853.2, bb_upper: 858.2, bb_lower: 846.8 },
-      { time: "13:00", close: 858.1, sma_20: 853.4, sma_50: 854.1, bb_upper: 859.8, bb_lower: 847.0 },
-      { time: "14:30", close: 860.04, sma_20: 854.18, sma_50: 854.79, bb_upper: 861.4, bb_lower: 847.2 }
+      { time: "10:00", close: 1332.0, sma_20: 1330.0, sma_50: 1326.5, bb_upper: 1338.5, bb_lower: 1322.5 },
+      { time: "11:30", close: 1336.4, sma_20: 1332.5, sma_50: 1327.2, bb_upper: 1341.2, bb_lower: 1324.8 },
+      { time: "13:00", close: 1339.1, sma_20: 1334.1, sma_50: 1327.9, bb_upper: 1343.8, bb_lower: 1325.0 },
+      { time: "14:30", close: 1341.60, sma_20: 1335.20, sma_50: 1328.40, bb_upper: 1345.4, bb_lower: 1326.2 }
     ],
     attribution: {
       category: "DOMESTIC_MACRO",
-      drivers: ["Cross-market lead-lag pair AAPL (+0.77%, RSI 51.0) exerts positive tailwind on HDFCBANK.NS."],
-      headline: "Order book accumulation and dynamic liquidity positioning confirmed on HDFCBANK.NS."
+      drivers: ["Intraday sector capital rebalancing and order book depth actively tracking RELIANCE.NS."],
+      headline: "Order book accumulation and dynamic liquidity positioning confirmed on RELIANCE.NS."
     }
   });
 
   const presets = {
-    INDIA: ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "TATAMOTORS.NS"],
+    INDIA: ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS", "SBIN.NS"],
     US: ["NVDA", "AAPL", "MSFT", "TSLA", "GOOGL"],
   };
 
   const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
   const wsRef = useRef<WebSocket | null>(null);
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Countdown timer for Behavioral Tilt Friction Modal
   useEffect(() => {
     if (!tiltModal.open || tiltModal.secondsLeft <= 0) return;
     const timer = setInterval(() => {
@@ -218,11 +264,17 @@ export default function TradingDesk() {
   const handleSelectTicker = (sym: string) => {
     const cleanSym = sym.trim().toUpperCase();
     if (!cleanSym) return;
+    if (cleanSym.endsWith(".NS") || cleanSym.endsWith(".BO")) {
+      setActiveMarket("INDIA");
+    } else {
+      setActiveMarket("US");
+    }
     setTicker(cleanSym);
     setSimResult(null);
     setSimError(null);
     setBacktestResult(null);
     setHoveredCandleIdx(null);
+    setDropdownOpen(false);
   };
 
   const switchMarket = (market: "INDIA" | "US") => {
@@ -357,7 +409,17 @@ export default function TradingDesk() {
     setTimeout(() => setCopiedHashId(null), 2000);
   };
 
-  // Bollinger Envelope + Bracket Overlay Chart with Crosshair Scrubber
+  // Filtered stocks for the searchable dropdown
+  const allStocks = [...REGISTERED_STOCKS.INDIA, ...REGISTERED_STOCKS.US];
+  const filteredStocks = customTicker.trim()
+    ? allStocks.filter(
+        (s) =>
+          s.symbol.toLowerCase().includes(customTicker.toLowerCase()) ||
+          s.name.toLowerCase().includes(customTicker.toLowerCase()) ||
+          s.sector.toLowerCase().includes(customTicker.toLowerCase())
+      )
+    : REGISTERED_STOCKS[activeMarket];
+
   const renderBollingerBracketChart = () => {
     const candles = marketData?.candles || [];
     if (candles.length === 0) return null;
@@ -494,7 +556,6 @@ export default function TradingDesk() {
     );
   };
 
-  // 5-Axis Agent Consensus Radar Chart
   const renderConsensusRadarChart = (metrics: any[]) => {
     if (!metrics || metrics.length < 3) return null;
     const size = 240;
@@ -571,7 +632,7 @@ export default function TradingDesk() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-xs font-bold text-slate-400 animate-pulse">
-          Initializing Institutional Trading Terminal...
+          Initializing Multi-Agent LLM Trading Firm & Debate Simulator...
         </div>
       </div>
     );
@@ -650,21 +711,25 @@ export default function TradingDesk() {
         </div>
       </div>
 
-      {/* Main Sticky Header */}
+      {/* Main Sticky Header with Official FF180 Project Title */}
       <header className="border-b border-slate-200 bg-white sticky top-0 z-30 shadow-xs">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="bg-slate-900 text-white p-2 rounded-xl font-bold flex items-center justify-center shadow-xs">
+            <div className="bg-slate-900 text-white p-2 rounded-xl font-bold flex items-center justify-center shadow-xs shrink-0">
               <Activity className="w-5 h-5 text-blue-400" />
             </div>
             <div>
-              <h1 className="font-extrabold text-slate-900 text-base tracking-tight leading-tight">Autonomous Trading Desk</h1>
-              <p className="text-[11px] text-slate-500 font-medium">Neuro-Symbolic Consensus · L2 Execution & Strategy Sandbox</p>
+              <h1 className="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight leading-tight">
+                Multi-Agent LLM Trading Firm &amp; Debate Simulator
+              </h1>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Neuro-Symbolic Consensus · L2 Execution &amp; Strategy Sandbox
+              </p>
             </div>
           </div>
 
           {/* Workspace Mode Switcher */}
-          <div className="hidden lg:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <div className="hidden xl:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
             {[
               { id: "ALL", label: "All Panels" },
               { id: "CHARTS", label: "Market & L2 Book" },
@@ -688,7 +753,7 @@ export default function TradingDesk() {
           </div>
 
           {/* Market Jurisdiction Switcher */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
             <button
               suppressHydrationWarning
               onClick={() => switchMarket("INDIA")}
@@ -716,7 +781,7 @@ export default function TradingDesk() {
       </header>
 
       <main className="max-w-7xl mx-auto px-6 pt-6 space-y-6">
-        {/* Watchlist & Search Command Bar */}
+        {/* Watchlist & Searchable Registered Stock Dropdown Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
@@ -737,26 +802,74 @@ export default function TradingDesk() {
               </button>
             ))}
 
-            <form onSubmit={handleCustomSearch} className="flex items-center ml-2">
-              <div className="relative flex items-center">
-                <input
+            {/* Searchable Registered Stocks Dropdown */}
+            <div ref={dropdownRef} className="relative ml-1">
+              <form onSubmit={handleCustomSearch} className="flex items-center">
+                <div className="relative flex items-center">
+                  <input
+                    suppressHydrationWarning
+                    type="text"
+                    placeholder="Explore 35+ NSE / US Stocks..."
+                    value={customTicker}
+                    onFocus={() => setDropdownOpen(true)}
+                    onChange={(e) => {
+                      setCustomTicker(e.target.value);
+                      setDropdownOpen(true);
+                    }}
+                    className="w-56 px-3 py-1.5 pl-7 pr-7 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
+                  />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 pointer-events-none" />
+                  <button
+                    type="button"
+                    onClick={() => setDropdownOpen((o) => !o)}
+                    className="absolute right-2 text-slate-400 hover:text-slate-700"
+                  >
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <button
                   suppressHydrationWarning
-                  type="text"
-                  placeholder="Custom Ticker..."
-                  value={customTicker}
-                  onChange={(e) => setCustomTicker(e.target.value)}
-                  className="w-36 px-3 py-1.5 pl-7 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold"
-                />
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2 pointer-events-none" />
-              </div>
-              <button
-                suppressHydrationWarning
-                type="submit"
-                className="ml-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors"
-              >
-                Load
-              </button>
-            </form>
+                  type="submit"
+                  className="ml-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors cursor-pointer"
+                >
+                  Load
+                </button>
+              </form>
+
+              {dropdownOpen && (
+                <div className="absolute left-0 mt-1.5 w-80 max-h-72 overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-xl z-40 divide-y divide-slate-100">
+                  <div className="px-3 py-2 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex justify-between">
+                    <span>{customTicker.trim() ? "Matching Registered Equities" : `${activeMarket === "INDIA" ? "NSE NIFTY 50" : "US NASDAQ / NYSE"} Directory`}</span>
+                    <span>{filteredStocks.length} listed</span>
+                  </div>
+                  {filteredStocks.length > 0 ? (
+                    filteredStocks.map((item) => (
+                      <button
+                        key={item.symbol}
+                        type="button"
+                        onClick={() => {
+                          handleSelectTicker(item.symbol);
+                          setCustomTicker("");
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-blue-50/80 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div>
+                          <div className="text-xs font-extrabold text-slate-900">{item.symbol}</div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[180px]">{item.name}</div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                          {item.sector}
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="px-3.5 py-3 text-xs text-slate-500">
+                      No preset match. Click <strong>Load</strong> to fetch <span className="font-mono font-bold">{customTicker.toUpperCase()}</span> directly via Yahoo Finance.
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           <button
@@ -851,7 +964,6 @@ export default function TradingDesk() {
                 {renderBollingerBracketChart()}
               </div>
 
-              {/* Synthetic L2 Bid/Ask Order Book Depth Ladder */}
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -972,7 +1084,7 @@ export default function TradingDesk() {
                   <FlaskConical className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-sm text-slate-900">Natural-Language Strategy Compiler & Historical Replay Sandbox</h3>
+                  <h3 className="font-extrabold text-sm text-slate-900">Natural-Language Strategy Compiler &amp; Historical Replay Sandbox</h3>
                   <p className="text-xs text-slate-400">Compile plain-English rules into deterministic filters and replay across historical bars</p>
                 </div>
               </div>
@@ -1039,7 +1151,7 @@ export default function TradingDesk() {
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
               <div>
-                <h3 className="font-extrabold text-base text-slate-900">Consensus & Deterministic Risk Audit ({simResult.ticker})</h3>
+                <h3 className="font-extrabold text-base text-slate-900">Consensus &amp; Deterministic Risk Audit ({simResult.ticker})</h3>
                 <p className="text-xs text-slate-400">
                   SHA-256 Governance Hash: <span className="font-mono text-slate-600">{simResult.crypto_audit?.record_hash?.slice(0, 28)}...</span>
                 </p>
@@ -1218,7 +1330,7 @@ export default function TradingDesk() {
               </div>
             </div>
 
-            {/* Interactive Paper Execution Ticket with Smart Sizing Calculator & L2 VWAP Impact */}
+            {/* Interactive Paper Execution Ticket */}
             <div className="bg-slate-950 text-white p-5 rounded-2xl border border-slate-800 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -1410,7 +1522,7 @@ export default function TradingDesk() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
                   <Wallet className="w-5 h-5 text-blue-600" />
-                  <h3 className="font-bold text-sm text-slate-900">Paper Trading Cash Vaults & Execution Ledger</h3>
+                  <h3 className="font-bold text-sm text-slate-900">Paper Trading Cash Vaults &amp; Execution Ledger</h3>
                 </div>
                 <span className="text-xs text-slate-400 font-medium">Total Orders Logged: {portfolio?.total_trades || 0}</span>
               </div>
@@ -1430,7 +1542,7 @@ export default function TradingDesk() {
                 <div className="space-y-3">
                   <div className="flex items-center space-x-2">
                     <Clock className="w-4 h-4 text-slate-500" />
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Executed Order Book & Bracket Stops</h4>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Executed Order Book &amp; Bracket Stops</h4>
                   </div>
                   <div className="border border-slate-200 rounded-xl overflow-x-auto">
                     <table className="w-full text-left text-xs">

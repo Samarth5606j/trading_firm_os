@@ -2,20 +2,18 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Autonomous Trading Desk",
-  description: "Neuro-Symbolic Consensus & Paper Execution Desk",
+  title: "Multi-Agent LLM Trading Firm & Debate Simulator",
+  description: "Neuro-Symbolic Consensus, L2 Execution & Cryptographic Governance Desk",
 };
 
 export default function RootLayout({
   children,
-}: {
+}: Readonly<{
   children: React.ReactNode;
-}) {
+}>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body suppressHydrationWarning className="bg-slate-50 antialiased">
-        {children}
-      </body>
+    <html lang="en">
+      <body className="antialiased">{children}</body>
     </html>
   );
 }
